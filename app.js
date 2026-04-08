@@ -84,9 +84,9 @@ function updatePomoDisplay() {
 
 // Sync the minute display spans
 function syncPomoMinuteDisplay() {
-  document.getElementById('pomoWorkMin').textContent = pomoMinutes.work;
-  document.getElementById('pomoShortMin').textContent = pomoMinutes.short;
-  document.getElementById('pomoLongMin').textContent = pomoMinutes.long;
+  document.getElementById('pomoWorkMin').value = pomoMinutes.work;
+  document.getElementById('pomoShortMin').value = pomoMinutes.short;
+  document.getElementById('pomoLongMin').value = pomoMinutes.long;
 }
 
 // Bell sound using Web Audio API
@@ -311,6 +311,28 @@ document.querySelectorAll('.pomo-adj').forEach(btn => {
       updatePomoDisplay();
     }
   });
+});
+
+// Direct minute input editing
+const pomoMinInputMap = { pomoWorkMin: 'work', pomoShortMin: 'short', pomoLongMin: 'long' };
+Object.entries(pomoMinInputMap).forEach(([elId, target]) => {
+  const el = document.getElementById(elId);
+  el.addEventListener('change', () => {
+    if (pomoRunning) { el.value = pomoMinutes[target]; return; }
+    const val = Math.max(1, Math.min(120, Math.round(Number(el.value) || 1)));
+    pomoMinutes[target] = val;
+    el.value = val;
+    localStorage.setItem('pomoMinutes', JSON.stringify(pomoMinutes));
+    if (pomoMode === target) {
+      pomoTotal = POMO_DURATIONS[target];
+      pomoTime = pomoTotal;
+      updatePomoDisplay();
+    }
+  });
+  // Select all on focus for easy overwrite
+  el.addEventListener('focus', () => { if (!pomoRunning) el.select(); });
+  // Prevent editing while running
+  el.addEventListener('keydown', (e) => { if (pomoRunning) e.preventDefault(); });
 });
 
 // Init display

@@ -215,6 +215,30 @@ body {
   min-width: 22px;
   text-align: center;
 }
+.pomo-min-input {
+  width: 36px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  font-family: var(--font);
+  outline: none;
+  padding: 0;
+  -moz-appearance: textfield;
+}
+.pomo-min-input::-webkit-outer-spin-button,
+.pomo-min-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.pomo-min-input:focus {
+  background: var(--surface);
+  border-radius: 4px;
+  outline: 1px solid var(--accent);
+}
 .pomo-unit {
   font-size: 0.75rem !important;
   font-weight: 400 !important;
