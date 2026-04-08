@@ -880,7 +880,8 @@ document.getElementById('exportData').addEventListener('click', () => {
     notes: JSON.parse(localStorage.getItem('notes') || '[]'),
     settings: JSON.parse(localStorage.getItem('appSettings') || '{}'),
     pomoSessions: Number(localStorage.getItem('pomoSessions') || '0'),
-    pomoMinutes: JSON.parse(localStorage.getItem('pomoMinutes') || 'null')
+    pomoMinutes: JSON.parse(localStorage.getItem('pomoMinutes') || 'null'),
+    alarms: JSON.parse(localStorage.getItem('alarms') || '[]')
   };
 
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -945,6 +946,13 @@ document.getElementById('importFile').addEventListener('change', (e) => {
         renderNotesList();
       }
 
+      // Import alarms
+      if (Array.isArray(data.alarms)) {
+        alarms = data.alarms;
+        saveAlarms();
+        renderAlarms();
+      }
+
       // Import settings
       if (data.settings && typeof data.settings === 'object') {
         settings = { ...DEFAULT_SETTINGS, ...data.settings };
@@ -967,3 +975,221 @@ document.getElementById('importFile').addEventListener('change', (e) => {
 // --- Init settings on load ---
 syncFormToSettings(settings);
 applySettings(settings);
+
+// ========================
+//        ALARMS
+// ========================
+let alarms = JSON.parse(localStorage.getItem('alarms') || '[]');
+let alarmCheckInterval = null;
+let alarmAudioCtx = null;
+let alarmOscillators = [];
+let alarmRingingId = null;
+
+const alarmListEl = document.getElementById('alarmList');
+const alarmEmptyEl = document.getElementById('alarmEmpty');
+const alarmModal = document.getElementById('alarmModal');
+const alarmModalTime = document.getElementById('alarmModalTime');
+const alarmModalLabel = document.getElementById('alarmModalLabel');
+const alarmSnoozeBtn = document.getElementById('alarmSnoozeBtn');
+const alarmMuteBtn = document.getElementById('alarmMuteBtn');
+const alarmTimeInput = document.getElementById('alarmTimeInput');
+const alarmLabelInput = document.getElementById('alarmLabelInput');
+const alarmAddBtn = document.getElementById('alarmAddBtn');
+
+function saveAlarms() {
+  localStorage.setItem('alarms', JSON.stringify(alarms));
+}
+
+function formatAlarmTime(timeStr) {
+  const [h, m] = timeStr.split(':').map(Number);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+function renderAlarms() {
+  alarmListEl.innerHTML = '';
+  if (alarms.length === 0) {
+    alarmEmptyEl.style.display = 'block';
+    return;
+  }
+  alarmEmptyEl.style.display = 'none';
+
+  const sorted = [...alarms].sort((a, b) => a.time.localeCompare(b.time));
+  sorted.forEach(alarm => {
+    const li = document.createElement('li');
+    li.className = 'alarm-item';
+    li.innerHTML = `
+      <div class="alarm-item-time">${formatAlarmTime(alarm.time)}</div>
+      <div class="alarm-item-label">${escapeHtml(alarm.label || '')}</div>
+      <div class="alarm-item-toggle ${alarm.enabled ? 'active' : ''}" data-id="${alarm.id}"></div>
+      <button class="alarm-item-delete" data-id="${alarm.id}">&times;</button>
+    `;
+    alarmListEl.appendChild(li);
+  });
+}
+
+function addAlarm() {
+  const time = alarmTimeInput.value;
+  if (!time) return;
+  const label = alarmLabelInput.value.trim();
+  alarms.push({
+    id: Date.now(),
+    time,
+    label,
+    enabled: true,
+    snoozedUntil: null
+  });
+  alarmTimeInput.value = '';
+  alarmLabelInput.value = '';
+  saveAlarms();
+  renderAlarms();
+}
+
+alarmAddBtn.addEventListener('click', addAlarm);
+alarmLabelInput.addEventListener('keydown', e => { if (e.key === 'Enter') addAlarm(); });
+
+alarmListEl.addEventListener('click', e => {
+  const toggle = e.target.closest('.alarm-item-toggle');
+  const del = e.target.closest('.alarm-item-delete');
+
+  if (toggle) {
+    const id = Number(toggle.dataset.id);
+    const alarm = alarms.find(a => a.id === id);
+    if (alarm) {
+      alarm.enabled = !alarm.enabled;
+      alarm.snoozedUntil = null;
+      saveAlarms();
+      renderAlarms();
+    }
+  } else if (del) {
+    const id = Number(del.dataset.id);
+    alarms = alarms.filter(a => a.id !== id);
+    saveAlarms();
+    renderAlarms();
+  }
+});
+
+// Alarm sound — continuous ringing using Web Audio API
+function startAlarmSound() {
+  stopAlarmSound();
+  try {
+    alarmAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    playAlarmLoop();
+  } catch (_) {}
+}
+
+function playAlarmLoop() {
+  if (!alarmAudioCtx || alarmAudioCtx.state === 'closed') return;
+
+  const t = alarmAudioCtx.currentTime;
+
+  function ring(startTime) {
+    const osc = alarmAudioCtx.createOscillator();
+    const gain = alarmAudioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, startTime);
+    osc.frequency.exponentialRampToValueAtTime(660, startTime + 0.15);
+    osc.frequency.exponentialRampToValueAtTime(880, startTime + 0.3);
+    gain.gain.setValueAtTime(0.3, startTime);
+    gain.gain.setValueAtTime(0.3, startTime + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
+    osc.connect(gain);
+    gain.connect(alarmAudioCtx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + 0.4);
+    alarmOscillators.push(osc);
+  }
+
+  // Play a burst of 4 rings, then schedule next burst
+  for (let i = 0; i < 4; i++) {
+    ring(t + i * 0.5);
+  }
+
+  // Repeat after 2.5s
+  alarmLoopTimer = setTimeout(playAlarmLoop, 2500);
+}
+
+let alarmLoopTimer = null;
+
+function stopAlarmSound() {
+  if (alarmLoopTimer) {
+    clearTimeout(alarmLoopTimer);
+    alarmLoopTimer = null;
+  }
+  alarmOscillators.forEach(osc => {
+    try { osc.stop(); } catch (_) {}
+  });
+  alarmOscillators = [];
+  if (alarmAudioCtx) {
+    try { alarmAudioCtx.close(); } catch (_) {}
+    alarmAudioCtx = null;
+  }
+}
+
+function triggerAlarm(alarm) {
+  alarmRingingId = alarm.id;
+  alarmModalTime.textContent = formatAlarmTime(alarm.time);
+  alarmModalLabel.textContent = alarm.label || 'Alarm';
+  alarmModal.style.display = 'flex';
+  startAlarmSound();
+}
+
+// Mute — dismiss the alarm
+alarmMuteBtn.addEventListener('click', () => {
+  stopAlarmSound();
+  alarmModal.style.display = 'none';
+  // Disable the alarm so it doesn't re-trigger today
+  const alarm = alarms.find(a => a.id === alarmRingingId);
+  if (alarm) {
+    alarm.enabled = false;
+    alarm.snoozedUntil = null;
+    saveAlarms();
+    renderAlarms();
+  }
+  alarmRingingId = null;
+});
+
+// Snooze — re-trigger in 5 minutes
+alarmSnoozeBtn.addEventListener('click', () => {
+  stopAlarmSound();
+  alarmModal.style.display = 'none';
+  const alarm = alarms.find(a => a.id === alarmRingingId);
+  if (alarm) {
+    alarm.snoozedUntil = Date.now() + 5 * 60 * 1000;
+    saveAlarms();
+  }
+  alarmRingingId = null;
+});
+
+// Check alarms every second
+function checkAlarms() {
+  if (alarmRingingId !== null) return; // already ringing
+
+  const now = new Date();
+  const currentTime = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+
+  for (const alarm of alarms) {
+    if (!alarm.enabled) continue;
+
+    // Handle snoozed alarms
+    if (alarm.snoozedUntil) {
+      if (Date.now() >= alarm.snoozedUntil) {
+        alarm.snoozedUntil = null;
+        saveAlarms();
+        triggerAlarm(alarm);
+        return;
+      }
+      continue;
+    }
+
+    // Match HH:MM and only trigger once per minute (at second 0)
+    if (alarm.time === currentTime && now.getSeconds() === 0) {
+      triggerAlarm(alarm);
+      return;
+    }
+  }
+}
+
+alarmCheckInterval = setInterval(checkAlarms, 1000);
+renderAlarms();

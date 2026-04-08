@@ -19,6 +19,7 @@
         <button class="nav-tab" data-tab="pomodoro">Pomodoro</button>
         <button class="nav-tab" data-tab="todos">Todos</button>
         <button class="nav-tab" data-tab="notes">Notes</button>
+        <button class="nav-tab" data-tab="alarms">Alarms</button>
         <button class="nav-tab" data-tab="settings">Settings</button>
       </div>
     </nav>
@@ -141,6 +142,33 @@
         </div>
       </div>
     </section>
+
+    <!-- Alarms Panel -->
+    <section id="alarms" class="panel">
+      <div class="alarm-container">
+        <h2 class="alarm-title">Alarms</h2>
+        <div class="alarm-add-row">
+          <input type="time" id="alarmTimeInput" class="alarm-time-input" />
+          <input type="text" id="alarmLabelInput" class="alarm-label-input" placeholder="Label (optional)" />
+          <button class="btn btn-primary" id="alarmAddBtn">Add Alarm</button>
+        </div>
+        <ul class="alarm-list" id="alarmList"></ul>
+        <div class="alarm-empty" id="alarmEmpty">No alarms set</div>
+      </div>
+    </section>
+
+    <!-- Alarm Modal (blocks interaction until mute/snooze) -->
+    <div class="alarm-modal-overlay" id="alarmModal" style="display:none;">
+      <div class="alarm-modal">
+        <div class="alarm-modal-icon">&#128276;</div>
+        <div class="alarm-modal-time" id="alarmModalTime">07:00</div>
+        <div class="alarm-modal-label" id="alarmModalLabel"></div>
+        <div class="alarm-modal-actions">
+          <button class="btn btn-secondary alarm-snooze-btn" id="alarmSnoozeBtn">Snooze (5 min)</button>
+          <button class="btn btn-primary alarm-mute-btn" id="alarmMuteBtn">Mute</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Settings Panel -->
     <section id="settings" class="panel">
