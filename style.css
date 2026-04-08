@@ -693,6 +693,19 @@ body {
   color: var(--danger);
 }
 
+.settings-sound-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alarm-preview-btn {
+  font-size: 1rem;
+  padding: 6px 10px;
+  border-radius: 6px;
+  min-width: 36px;
+  text-align: center;
+}
+
 .settings-reset {
   width: 100%;
   margin-top: 8px;

@@ -590,7 +590,8 @@ const DEFAULT_SETTINGS = {
   paperPattern: 'none',
   patternColor: '#2e3345',
   patternOpacity: 30,
-  patternSize: 28
+  patternSize: 28,
+  alarmSound: 'gentle-chime'
 };
 
 // --- Load / Save ---
@@ -747,6 +748,9 @@ function syncFormToSettings(s) {
   const showPatternOpts = s.paperPattern !== 'none';
   document.getElementById('patternColorRow').style.display = showPatternOpts ? 'flex' : 'none';
   document.getElementById('patternSizeRow').style.display = showPatternOpts ? 'flex' : 'none';
+
+  // Alarm sound
+  document.getElementById('alarmSound').value = s.alarmSound;
 
   // Image preview
   const preview = document.getElementById('bgImagePreview');
@@ -935,6 +939,33 @@ document.getElementById('patternSize').addEventListener('input', () => {
   document.getElementById('patternSizeValue').textContent = settings.patternSize + 'px';
   saveSettings(settings);
   applySettings(settings);
+});
+
+// Alarm sound selection
+document.getElementById('alarmSound').addEventListener('change', () => {
+  settings.alarmSound = document.getElementById('alarmSound').value;
+  saveSettings(settings);
+});
+
+// Alarm sound preview
+let alarmPreviewCtx = null;
+let alarmPreviewOscs = [];
+let alarmPreviewTimer = null;
+
+document.getElementById('alarmSoundPreview').addEventListener('click', () => {
+  // Stop any existing preview
+  if (alarmPreviewTimer) { clearTimeout(alarmPreviewTimer); alarmPreviewTimer = null; }
+  alarmPreviewOscs.forEach(o => { try { o.stop(); } catch (_) {} });
+  alarmPreviewOscs = [];
+  if (alarmPreviewCtx) { try { alarmPreviewCtx.close(); } catch (_) {} }
+
+  // Play one burst of the selected sound
+  try {
+    alarmPreviewCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const soundKey = document.getElementById('alarmSound').value;
+    const player = ALARM_SOUNDS[soundKey] || ALARM_SOUNDS['gentle-chime'];
+    player(alarmPreviewCtx, alarmPreviewOscs);
+  } catch (_) {}
 });
 
 // Reset all
@@ -1156,7 +1187,141 @@ alarmListEl.addEventListener('click', e => {
   }
 });
 
-// Alarm sound — continuous ringing using Web Audio API
+// Alarm sounds library — each returns its repeat interval in ms
+const ALARM_SOUNDS = {
+  'gentle-chime'(ctx, oscs) {
+    const t = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((freq, i) => {
+      const startTime = t + i * 0.4;
+      // Main tone
+      const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = freq;
+      g1.gain.setValueAtTime(0, startTime);
+      g1.gain.linearRampToValueAtTime(0.15, startTime + 0.05);
+      g1.gain.exponentialRampToValueAtTime(0.001, startTime + 1.5);
+      o1.connect(g1); g1.connect(ctx.destination);
+      o1.start(startTime); o1.stop(startTime + 1.5); oscs.push(o1);
+      // Octave shimmer
+      const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = freq * 2;
+      g2.gain.setValueAtTime(0, startTime);
+      g2.gain.linearRampToValueAtTime(0.04, startTime + 0.05);
+      g2.gain.exponentialRampToValueAtTime(0.001, startTime + 1.0);
+      o2.connect(g2); g2.connect(ctx.destination);
+      o2.start(startTime); o2.stop(startTime + 1.0); oscs.push(o2);
+      // Fifth warmth
+      const o3 = ctx.createOscillator(); const g3 = ctx.createGain();
+      o3.type = 'sine'; o3.frequency.value = freq * 1.5;
+      g3.gain.setValueAtTime(0, startTime);
+      g3.gain.linearRampToValueAtTime(0.03, startTime + 0.05);
+      g3.gain.exponentialRampToValueAtTime(0.001, startTime + 1.2);
+      o3.connect(g3); g3.connect(ctx.destination);
+      o3.start(startTime); o3.stop(startTime + 1.2); oscs.push(o3);
+    });
+    return 3000;
+  },
+
+  'soft-bells'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Two-note doorbell: ding-dong
+    function bell(freq, start, dur) {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.2, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(start); o.stop(start + dur); oscs.push(o);
+      // Harmonic
+      const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = freq * 2.5;
+      g2.gain.setValueAtTime(0.05, start);
+      g2.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.6);
+      o2.connect(g2); g2.connect(ctx.destination);
+      o2.start(start); o2.stop(start + dur * 0.6); oscs.push(o2);
+    }
+    bell(659.25, t, 1.8);       // E5 — ding
+    bell(523.25, t + 0.8, 2.0); // C5 — dong
+    return 3500;
+  },
+
+  'morning-bird'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Chirpy ascending tweets
+    const tweets = [
+      { f1: 1800, f2: 2400, start: 0 },
+      { f1: 2000, f2: 2600, start: 0.25 },
+      { f1: 1600, f2: 2200, start: 0.55 },
+      { f1: 2200, f2: 2800, start: 0.8 },
+      { f1: 1900, f2: 2500, start: 1.1 },
+    ];
+    tweets.forEach(tw => {
+      const s = t + tw.start;
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(tw.f1, s);
+      o.frequency.exponentialRampToValueAtTime(tw.f2, s + 0.08);
+      o.frequency.exponentialRampToValueAtTime(tw.f1 * 1.1, s + 0.15);
+      g.gain.setValueAtTime(0, s);
+      g.gain.linearRampToValueAtTime(0.12, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, s + 0.2);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(s); o.stop(s + 0.2); oscs.push(o);
+    });
+    return 2500;
+  },
+
+  'ocean-wave'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Layered low tones that swell and fade like a wave
+    const dur = 3.0;
+    [220, 330, 440].forEach((freq, i) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      const offset = i * 0.3;
+      g.gain.setValueAtTime(0, t + offset);
+      g.gain.linearRampToValueAtTime(0.1 - i * 0.02, t + offset + dur * 0.4);
+      g.gain.linearRampToValueAtTime(0, t + offset + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t + offset); o.stop(t + offset + dur); oscs.push(o);
+    });
+    // Gentle noise wash
+    const bufSize = ctx.sampleRate * dur;
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const noise = ctx.createBufferSource(); noise.buffer = buf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 400; bp.Q.value = 0.5;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0, t);
+    ng.gain.linearRampToValueAtTime(0.04, t + dur * 0.4);
+    ng.gain.linearRampToValueAtTime(0, t + dur);
+    noise.connect(bp); bp.connect(ng); ng.connect(ctx.destination);
+    noise.start(t); noise.stop(t + dur);
+    return 4000;
+  },
+
+  'classic-ring'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Traditional telephone-style ring
+    function ring(startTime) {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(880, startTime);
+      o.frequency.setValueAtTime(700, startTime + 0.05);
+      o.frequency.setValueAtTime(880, startTime + 0.1);
+      o.frequency.setValueAtTime(700, startTime + 0.15);
+      g.gain.setValueAtTime(0.2, startTime);
+      g.gain.setValueAtTime(0.2, startTime + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(startTime); o.stop(startTime + 0.4); oscs.push(o);
+    }
+    ring(t); ring(t + 0.5);
+    return 2000;
+  }
+};
+
 function startAlarmSound() {
   stopAlarmSound();
   try {
@@ -1167,33 +1332,10 @@ function startAlarmSound() {
 
 function playAlarmLoop() {
   if (!alarmAudioCtx || alarmAudioCtx.state === 'closed') return;
-
-  const t = alarmAudioCtx.currentTime;
-
-  function ring(startTime) {
-    const osc = alarmAudioCtx.createOscillator();
-    const gain = alarmAudioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, startTime);
-    osc.frequency.exponentialRampToValueAtTime(660, startTime + 0.15);
-    osc.frequency.exponentialRampToValueAtTime(880, startTime + 0.3);
-    gain.gain.setValueAtTime(0.3, startTime);
-    gain.gain.setValueAtTime(0.3, startTime + 0.25);
-    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
-    osc.connect(gain);
-    gain.connect(alarmAudioCtx.destination);
-    osc.start(startTime);
-    osc.stop(startTime + 0.4);
-    alarmOscillators.push(osc);
-  }
-
-  // Play a burst of 4 rings, then schedule next burst
-  for (let i = 0; i < 4; i++) {
-    ring(t + i * 0.5);
-  }
-
-  // Repeat after 2.5s
-  alarmLoopTimer = setTimeout(playAlarmLoop, 2500);
+  const soundKey = settings.alarmSound || 'gentle-chime';
+  const player = ALARM_SOUNDS[soundKey] || ALARM_SOUNDS['gentle-chime'];
+  const repeatMs = player(alarmAudioCtx, alarmOscillators);
+  alarmLoopTimer = setTimeout(playAlarmLoop, repeatMs);
 }
 
 let alarmLoopTimer = null;
