@@ -157,6 +157,19 @@
       </div>
     </section>
 
+    <!-- Pomodoro Completion Modal (blocks interaction until mute/snooze) -->
+    <div class="alarm-modal-overlay" id="pomoModal" style="display:none;">
+      <div class="alarm-modal">
+        <div class="alarm-modal-icon">&#9201;</div>
+        <div class="alarm-modal-time" id="pomoModalTime">00:00</div>
+        <div class="alarm-modal-label" id="pomoModalLabel">Focus session complete!</div>
+        <div class="alarm-modal-actions">
+          <button class="btn btn-secondary alarm-snooze-btn" id="pomoSnoozeBtn">Snooze (5 min)</button>
+          <button class="btn btn-primary alarm-mute-btn" id="pomoMuteBtn">Mute</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Alarm Modal (blocks interaction until mute/snooze) -->
     <div class="alarm-modal-overlay" id="alarmModal" style="display:none;">
       <div class="alarm-modal">

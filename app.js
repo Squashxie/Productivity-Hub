@@ -162,6 +162,92 @@ function playBellSound() {
   } catch (_) {}
 }
 
+// Pomodoro completion modal elements
+const pomoModal = document.getElementById('pomoModal');
+const pomoModalTime = document.getElementById('pomoModalTime');
+const pomoModalLabel = document.getElementById('pomoModalLabel');
+const pomoSnoozeBtn = document.getElementById('pomoSnoozeBtn');
+const pomoMuteBtn = document.getElementById('pomoMuteBtn');
+let pomoAlarmCtx = null;
+let pomoAlarmOscillators = [];
+let pomoAlarmLoopTimer = null;
+
+function playPomoAlarmLoop() {
+  if (!pomoAlarmCtx || pomoAlarmCtx.state === 'closed') return;
+  const t = pomoAlarmCtx.currentTime;
+  function ring(startTime) {
+    const osc = pomoAlarmCtx.createOscillator();
+    const gain = pomoAlarmCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(830, startTime);
+    osc.frequency.exponentialRampToValueAtTime(810, startTime + 1.5);
+    gain.gain.setValueAtTime(0.35, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 2.0);
+    osc.connect(gain);
+    gain.connect(pomoAlarmCtx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + 2.0);
+    pomoAlarmOscillators.push(osc);
+  }
+  ring(t);
+  ring(t + 0.6);
+  ring(t + 1.2);
+  pomoAlarmLoopTimer = setTimeout(playPomoAlarmLoop, 2500);
+}
+
+function startPomoAlarmSound() {
+  stopPomoAlarmSound();
+  try {
+    pomoAlarmCtx = new (window.AudioContext || window.webkitAudioContext)();
+    playPomoAlarmLoop();
+  } catch (_) {}
+}
+
+function stopPomoAlarmSound() {
+  if (pomoAlarmLoopTimer) {
+    clearTimeout(pomoAlarmLoopTimer);
+    pomoAlarmLoopTimer = null;
+  }
+  pomoAlarmOscillators.forEach(osc => {
+    try { osc.stop(); } catch (_) {}
+  });
+  pomoAlarmOscillators = [];
+  if (pomoAlarmCtx) {
+    try { pomoAlarmCtx.close(); } catch (_) {}
+    pomoAlarmCtx = null;
+  }
+}
+
+const POMO_MODE_LABELS = {
+  work: 'Focus session complete!',
+  short: 'Short break is over!',
+  long: 'Long break is over!'
+};
+
+function triggerPomoAlarm() {
+  const modeLabel = POMO_MODE_LABELS[pomoMode] || 'Timer complete!';
+  pomoModalTime.textContent = formatTime(0);
+  pomoModalLabel.textContent = modeLabel;
+  pomoModal.style.display = 'flex';
+  startPomoAlarmSound();
+}
+
+// Mute — dismiss the pomo alarm
+pomoMuteBtn.addEventListener('click', () => {
+  stopPomoAlarmSound();
+  pomoModal.style.display = 'none';
+});
+
+// Snooze — restart timer for 5 more minutes
+pomoSnoozeBtn.addEventListener('click', () => {
+  stopPomoAlarmSound();
+  pomoModal.style.display = 'none';
+  pomoTime = 5 * 60;
+  pomoTotal = 5 * 60;
+  updatePomoDisplay();
+  startPomo();
+});
+
 function startPomo() {
   if (pomoRunning) {
     clearInterval(pomoInterval);
@@ -183,7 +269,7 @@ function startPomo() {
         pomoSessionEl.textContent = pomoSessions;
         localStorage.setItem('pomoSessions', pomoSessions);
       }
-      playBellSound();
+      triggerPomoAlarm();
     }
   }, 1000);
 }
