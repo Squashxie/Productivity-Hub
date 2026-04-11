@@ -19,6 +19,7 @@
         <button class="nav-tab" data-tab="pomodoro">Pomodoro</button>
         <button class="nav-tab" data-tab="todos">Todos</button>
         <button class="nav-tab" data-tab="notes">Notes</button>
+        <button class="nav-tab" data-tab="alarms">Alarms</button>
         <button class="nav-tab" data-tab="settings">Settings</button>
       </div>
     </nav>
@@ -54,7 +55,7 @@
             <label>Focus</label>
             <div class="pomo-time-input">
               <button class="pomo-adj" data-target="work" data-dir="-1">&#8722;</button>
-              <span id="pomoWorkMin">25</span><span class="pomo-unit">min</span>
+              <input type="number" id="pomoWorkMin" class="pomo-min-input" value="25" min="1" max="120" /><span class="pomo-unit">min</span>
               <button class="pomo-adj" data-target="work" data-dir="1">+</button>
             </div>
           </div>
@@ -62,7 +63,7 @@
             <label>Short</label>
             <div class="pomo-time-input">
               <button class="pomo-adj" data-target="short" data-dir="-1">&#8722;</button>
-              <span id="pomoShortMin">5</span><span class="pomo-unit">min</span>
+              <input type="number" id="pomoShortMin" class="pomo-min-input" value="5" min="1" max="120" /><span class="pomo-unit">min</span>
               <button class="pomo-adj" data-target="short" data-dir="1">+</button>
             </div>
           </div>
@@ -70,7 +71,7 @@
             <label>Long</label>
             <div class="pomo-time-input">
               <button class="pomo-adj" data-target="long" data-dir="-1">&#8722;</button>
-              <span id="pomoLongMin">15</span><span class="pomo-unit">min</span>
+              <input type="number" id="pomoLongMin" class="pomo-min-input" value="15" min="1" max="120" /><span class="pomo-unit">min</span>
               <button class="pomo-adj" data-target="long" data-dir="1">+</button>
             </div>
           </div>
@@ -141,6 +142,46 @@
         </div>
       </div>
     </section>
+
+    <!-- Alarms Panel -->
+    <section id="alarms" class="panel">
+      <div class="alarm-container">
+        <h2 class="alarm-title">Alarms</h2>
+        <div class="alarm-add-row">
+          <input type="time" id="alarmTimeInput" class="alarm-time-input" />
+          <input type="text" id="alarmLabelInput" class="alarm-label-input" placeholder="Label (optional)" />
+          <button class="btn btn-primary" id="alarmAddBtn">Add Alarm</button>
+        </div>
+        <ul class="alarm-list" id="alarmList"></ul>
+        <div class="alarm-empty" id="alarmEmpty">No alarms set</div>
+      </div>
+    </section>
+
+    <!-- Pomodoro Completion Modal (blocks interaction until mute/snooze) -->
+    <div class="alarm-modal-overlay" id="pomoModal" style="display:none;">
+      <div class="alarm-modal">
+        <div class="alarm-modal-icon">&#9201;</div>
+        <div class="alarm-modal-time" id="pomoModalTime">00:00</div>
+        <div class="alarm-modal-label" id="pomoModalLabel">Focus session complete!</div>
+        <div class="alarm-modal-actions">
+          <button class="btn btn-secondary alarm-snooze-btn" id="pomoSnoozeBtn">Snooze (5 min)</button>
+          <button class="btn btn-primary alarm-mute-btn" id="pomoMuteBtn">Mute</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Alarm Modal (blocks interaction until mute/snooze) -->
+    <div class="alarm-modal-overlay" id="alarmModal" style="display:none;">
+      <div class="alarm-modal">
+        <div class="alarm-modal-icon">&#128276;</div>
+        <div class="alarm-modal-time" id="alarmModalTime">07:00</div>
+        <div class="alarm-modal-label" id="alarmModalLabel"></div>
+        <div class="alarm-modal-actions">
+          <button class="btn btn-secondary alarm-snooze-btn" id="alarmSnoozeBtn">Snooze (5 min)</button>
+          <button class="btn btn-primary alarm-mute-btn" id="alarmMuteBtn">Mute</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Settings Panel -->
     <section id="settings" class="panel">
@@ -271,6 +312,24 @@
             <div class="settings-color-pair">
               <input type="range" id="patternSize" min="16" max="64" value="28" />
               <span id="patternSizeValue" class="opacity-label">28px</span>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Alarm Sound -->
+        <fieldset class="settings-group">
+          <legend>Alarm Sound</legend>
+          <div class="settings-row">
+            <label for="alarmSound">Sound</label>
+            <div class="settings-sound-row">
+              <select id="alarmSound">
+                <option value="gentle-chime">Gentle Chime</option>
+                <option value="soft-bells">Soft Bells</option>
+                <option value="morning-bird">Morning Bird</option>
+                <option value="ocean-wave">Ocean Wave</option>
+                <option value="classic-ring">Classic Ring</option>
+              </select>
+              <button class="btn btn-ghost alarm-preview-btn" id="alarmSoundPreview" title="Preview sound">&#9654;</button>
             </div>
           </div>
         </fieldset>

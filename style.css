@@ -215,6 +215,30 @@ body {
   min-width: 22px;
   text-align: center;
 }
+.pomo-min-input {
+  width: 36px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  font-family: var(--font);
+  outline: none;
+  padding: 0;
+  -moz-appearance: textfield;
+}
+.pomo-min-input::-webkit-outer-spin-button,
+.pomo-min-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.pomo-min-input:focus {
+  background: var(--surface);
+  border-radius: 4px;
+  outline: 1px solid var(--accent);
+}
 .pomo-unit {
   font-size: 0.75rem !important;
   font-weight: 400 !important;
@@ -693,6 +717,19 @@ body {
   color: var(--danger);
 }
 
+.settings-sound-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alarm-preview-btn {
+  font-size: 1rem;
+  padding: 6px 10px;
+  border-radius: 6px;
+  min-width: 36px;
+  text-align: center;
+}
+
 .settings-reset {
   width: 100%;
   margin-top: 8px;
@@ -717,6 +754,198 @@ body {
   z-index: 1;
 }
 
+/* ===================== */
+/*       ALARMS          */
+/* ===================== */
+.alarm-container {
+  width: 100%;
+  max-width: 560px;
+}
+.alarm-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-bottom: 24px;
+  color: var(--text);
+}
+.alarm-add-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.alarm-time-input {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 1rem;
+  font-family: var(--font);
+  outline: none;
+  color-scheme: dark;
+}
+.alarm-time-input:focus { border-color: var(--accent); }
+.alarm-label-input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-family: var(--font);
+  outline: none;
+}
+.alarm-label-input:focus { border-color: var(--accent); }
+.alarm-label-input::placeholder { color: var(--text-muted); }
+
+.alarm-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.alarm-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--border);
+  animation: slideIn 0.25s ease;
+}
+.alarm-item:hover { background: rgba(124, 92, 252, 0.04); }
+.alarm-item-time {
+  font-size: 1.8rem;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  min-width: 100px;
+}
+.alarm-item-label {
+  flex: 1;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+.alarm-item-toggle {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.alarm-item-toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background: var(--text-muted);
+  border-radius: 50%;
+  transition: all 0.2s;
+}
+.alarm-item-toggle.active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.alarm-item-toggle.active::after {
+  left: 22px;
+  background: #fff;
+}
+.alarm-item-delete {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+  border-radius: 6px;
+  opacity: 0;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.alarm-item:hover .alarm-item-delete { opacity: 1; }
+.alarm-item-delete:hover { background: rgba(240,74,99,0.15); color: var(--danger); }
+
+.alarm-empty {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 40px 0;
+  font-size: 0.95rem;
+}
+
+/* Alarm Modal */
+.alarm-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(8px);
+}
+.alarm-modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 48px 56px;
+  text-align: center;
+  animation: alarmPulse 1s ease-in-out infinite alternate;
+  max-width: 400px;
+  width: 90%;
+}
+@keyframes alarmPulse {
+  from { box-shadow: 0 0 30px rgba(124, 92, 252, 0.3); transform: scale(1); }
+  to { box-shadow: 0 0 60px rgba(124, 92, 252, 0.6); transform: scale(1.02); }
+}
+.alarm-modal-icon {
+  font-size: 4rem;
+  margin-bottom: 16px;
+  animation: alarmShake 0.4s ease-in-out infinite alternate;
+}
+@keyframes alarmShake {
+  0% { transform: rotate(-10deg); }
+  100% { transform: rotate(10deg); }
+}
+.alarm-modal-time {
+  font-size: 3.5rem;
+  font-weight: 200;
+  letter-spacing: 2px;
+  color: var(--text);
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.alarm-modal-label {
+  font-size: 1.1rem;
+  color: var(--text-muted);
+  margin-bottom: 32px;
+  min-height: 1.5em;
+}
+.alarm-modal-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+.alarm-snooze-btn {
+  min-width: 130px;
+  padding: 12px 24px;
+  font-size: 1rem;
+}
+.alarm-mute-btn {
+  min-width: 130px;
+  padding: 12px 24px;
+  font-size: 1rem;
+}
+
 /* === Responsive === */
 @media (max-width: 600px) {
   .nav { flex-direction: column; gap: 12px; padding: 12px 16px; }
@@ -730,4 +959,9 @@ body {
   .settings-row { flex-direction: column; align-items: flex-start; }
   .settings-row select,
   .settings-row input[type="range"] { width: 100%; min-width: unset; }
+  .alarm-add-row { flex-direction: column; }
+  .alarm-item-time { font-size: 1.4rem; min-width: 80px; }
+  .alarm-modal { padding: 32px 24px; }
+  .alarm-modal-time { font-size: 2.5rem; }
+  .alarm-modal-actions { flex-direction: column; }
 }

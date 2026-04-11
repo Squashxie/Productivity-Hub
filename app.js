@@ -84,9 +84,9 @@ function updatePomoDisplay() {
 
 // Sync the minute display spans
 function syncPomoMinuteDisplay() {
-  document.getElementById('pomoWorkMin').textContent = pomoMinutes.work;
-  document.getElementById('pomoShortMin').textContent = pomoMinutes.short;
-  document.getElementById('pomoLongMin').textContent = pomoMinutes.long;
+  document.getElementById('pomoWorkMin').value = pomoMinutes.work;
+  document.getElementById('pomoShortMin').value = pomoMinutes.short;
+  document.getElementById('pomoLongMin').value = pomoMinutes.long;
 }
 
 // Bell sound using Web Audio API
@@ -162,6 +162,92 @@ function playBellSound() {
   } catch (_) {}
 }
 
+// Pomodoro completion modal elements
+const pomoModal = document.getElementById('pomoModal');
+const pomoModalTime = document.getElementById('pomoModalTime');
+const pomoModalLabel = document.getElementById('pomoModalLabel');
+const pomoSnoozeBtn = document.getElementById('pomoSnoozeBtn');
+const pomoMuteBtn = document.getElementById('pomoMuteBtn');
+let pomoAlarmCtx = null;
+let pomoAlarmOscillators = [];
+let pomoAlarmLoopTimer = null;
+
+function playPomoAlarmLoop() {
+  if (!pomoAlarmCtx || pomoAlarmCtx.state === 'closed') return;
+  const t = pomoAlarmCtx.currentTime;
+  function ring(startTime) {
+    const osc = pomoAlarmCtx.createOscillator();
+    const gain = pomoAlarmCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(830, startTime);
+    osc.frequency.exponentialRampToValueAtTime(810, startTime + 1.5);
+    gain.gain.setValueAtTime(0.35, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 2.0);
+    osc.connect(gain);
+    gain.connect(pomoAlarmCtx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + 2.0);
+    pomoAlarmOscillators.push(osc);
+  }
+  ring(t);
+  ring(t + 0.6);
+  ring(t + 1.2);
+  pomoAlarmLoopTimer = setTimeout(playPomoAlarmLoop, 2500);
+}
+
+function startPomoAlarmSound() {
+  stopPomoAlarmSound();
+  try {
+    pomoAlarmCtx = new (window.AudioContext || window.webkitAudioContext)();
+    playPomoAlarmLoop();
+  } catch (_) {}
+}
+
+function stopPomoAlarmSound() {
+  if (pomoAlarmLoopTimer) {
+    clearTimeout(pomoAlarmLoopTimer);
+    pomoAlarmLoopTimer = null;
+  }
+  pomoAlarmOscillators.forEach(osc => {
+    try { osc.stop(); } catch (_) {}
+  });
+  pomoAlarmOscillators = [];
+  if (pomoAlarmCtx) {
+    try { pomoAlarmCtx.close(); } catch (_) {}
+    pomoAlarmCtx = null;
+  }
+}
+
+const POMO_MODE_LABELS = {
+  work: 'Focus session complete!',
+  short: 'Short break is over!',
+  long: 'Long break is over!'
+};
+
+function triggerPomoAlarm() {
+  const modeLabel = POMO_MODE_LABELS[pomoMode] || 'Timer complete!';
+  pomoModalTime.textContent = formatTime(0);
+  pomoModalLabel.textContent = modeLabel;
+  pomoModal.style.display = 'flex';
+  startPomoAlarmSound();
+}
+
+// Mute — dismiss the pomo alarm
+pomoMuteBtn.addEventListener('click', () => {
+  stopPomoAlarmSound();
+  pomoModal.style.display = 'none';
+});
+
+// Snooze — restart timer for 5 more minutes
+pomoSnoozeBtn.addEventListener('click', () => {
+  stopPomoAlarmSound();
+  pomoModal.style.display = 'none';
+  pomoTime = 5 * 60;
+  pomoTotal = 5 * 60;
+  updatePomoDisplay();
+  startPomo();
+});
+
 function startPomo() {
   if (pomoRunning) {
     clearInterval(pomoInterval);
@@ -183,7 +269,7 @@ function startPomo() {
         pomoSessionEl.textContent = pomoSessions;
         localStorage.setItem('pomoSessions', pomoSessions);
       }
-      playBellSound();
+      triggerPomoAlarm();
     }
   }, 1000);
 }
@@ -225,6 +311,28 @@ document.querySelectorAll('.pomo-adj').forEach(btn => {
       updatePomoDisplay();
     }
   });
+});
+
+// Direct minute input editing
+const pomoMinInputMap = { pomoWorkMin: 'work', pomoShortMin: 'short', pomoLongMin: 'long' };
+Object.entries(pomoMinInputMap).forEach(([elId, target]) => {
+  const el = document.getElementById(elId);
+  el.addEventListener('change', () => {
+    if (pomoRunning) { el.value = pomoMinutes[target]; return; }
+    const val = Math.max(1, Math.min(120, Math.round(Number(el.value) || 1)));
+    pomoMinutes[target] = val;
+    el.value = val;
+    localStorage.setItem('pomoMinutes', JSON.stringify(pomoMinutes));
+    if (pomoMode === target) {
+      pomoTotal = POMO_DURATIONS[target];
+      pomoTime = pomoTotal;
+      updatePomoDisplay();
+    }
+  });
+  // Select all on focus for easy overwrite
+  el.addEventListener('focus', () => { if (!pomoRunning) el.select(); });
+  // Prevent editing while running
+  el.addEventListener('keydown', (e) => { if (pomoRunning) e.preventDefault(); });
 });
 
 // Init display
@@ -504,7 +612,8 @@ const DEFAULT_SETTINGS = {
   paperPattern: 'none',
   patternColor: '#2e3345',
   patternOpacity: 30,
-  patternSize: 28
+  patternSize: 28,
+  alarmSound: 'gentle-chime'
 };
 
 // --- Load / Save ---
@@ -661,6 +770,9 @@ function syncFormToSettings(s) {
   const showPatternOpts = s.paperPattern !== 'none';
   document.getElementById('patternColorRow').style.display = showPatternOpts ? 'flex' : 'none';
   document.getElementById('patternSizeRow').style.display = showPatternOpts ? 'flex' : 'none';
+
+  // Alarm sound
+  document.getElementById('alarmSound').value = s.alarmSound;
 
   // Image preview
   const preview = document.getElementById('bgImagePreview');
@@ -851,6 +963,33 @@ document.getElementById('patternSize').addEventListener('input', () => {
   applySettings(settings);
 });
 
+// Alarm sound selection
+document.getElementById('alarmSound').addEventListener('change', () => {
+  settings.alarmSound = document.getElementById('alarmSound').value;
+  saveSettings(settings);
+});
+
+// Alarm sound preview
+let alarmPreviewCtx = null;
+let alarmPreviewOscs = [];
+let alarmPreviewTimer = null;
+
+document.getElementById('alarmSoundPreview').addEventListener('click', () => {
+  // Stop any existing preview
+  if (alarmPreviewTimer) { clearTimeout(alarmPreviewTimer); alarmPreviewTimer = null; }
+  alarmPreviewOscs.forEach(o => { try { o.stop(); } catch (_) {} });
+  alarmPreviewOscs = [];
+  if (alarmPreviewCtx) { try { alarmPreviewCtx.close(); } catch (_) {} }
+
+  // Play one burst of the selected sound
+  try {
+    alarmPreviewCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const soundKey = document.getElementById('alarmSound').value;
+    const player = ALARM_SOUNDS[soundKey] || ALARM_SOUNDS['gentle-chime'];
+    player(alarmPreviewCtx, alarmPreviewOscs);
+  } catch (_) {}
+});
+
 // Reset all
 document.getElementById('resetSettings').addEventListener('click', () => {
   settings = { ...DEFAULT_SETTINGS };
@@ -880,7 +1019,8 @@ document.getElementById('exportData').addEventListener('click', () => {
     notes: JSON.parse(localStorage.getItem('notes') || '[]'),
     settings: JSON.parse(localStorage.getItem('appSettings') || '{}'),
     pomoSessions: Number(localStorage.getItem('pomoSessions') || '0'),
-    pomoMinutes: JSON.parse(localStorage.getItem('pomoMinutes') || 'null')
+    pomoMinutes: JSON.parse(localStorage.getItem('pomoMinutes') || 'null'),
+    alarms: JSON.parse(localStorage.getItem('alarms') || '[]')
   };
 
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -945,6 +1085,13 @@ document.getElementById('importFile').addEventListener('change', (e) => {
         renderNotesList();
       }
 
+      // Import alarms
+      if (Array.isArray(data.alarms)) {
+        alarms = data.alarms;
+        saveAlarms();
+        renderAlarms();
+      }
+
       // Import settings
       if (data.settings && typeof data.settings === 'object') {
         settings = { ...DEFAULT_SETTINGS, ...data.settings };
@@ -967,3 +1114,332 @@ document.getElementById('importFile').addEventListener('change', (e) => {
 // --- Init settings on load ---
 syncFormToSettings(settings);
 applySettings(settings);
+
+// ========================
+//        ALARMS
+// ========================
+let alarms = JSON.parse(localStorage.getItem('alarms') || '[]');
+let alarmCheckInterval = null;
+let alarmAudioCtx = null;
+let alarmOscillators = [];
+let alarmRingingId = null;
+
+const alarmListEl = document.getElementById('alarmList');
+const alarmEmptyEl = document.getElementById('alarmEmpty');
+const alarmModal = document.getElementById('alarmModal');
+const alarmModalTime = document.getElementById('alarmModalTime');
+const alarmModalLabel = document.getElementById('alarmModalLabel');
+const alarmSnoozeBtn = document.getElementById('alarmSnoozeBtn');
+const alarmMuteBtn = document.getElementById('alarmMuteBtn');
+const alarmTimeInput = document.getElementById('alarmTimeInput');
+const alarmLabelInput = document.getElementById('alarmLabelInput');
+const alarmAddBtn = document.getElementById('alarmAddBtn');
+
+function saveAlarms() {
+  localStorage.setItem('alarms', JSON.stringify(alarms));
+}
+
+function formatAlarmTime(timeStr) {
+  const [h, m] = timeStr.split(':').map(Number);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+function renderAlarms() {
+  alarmListEl.innerHTML = '';
+  if (alarms.length === 0) {
+    alarmEmptyEl.style.display = 'block';
+    return;
+  }
+  alarmEmptyEl.style.display = 'none';
+
+  const sorted = [...alarms].sort((a, b) => a.time.localeCompare(b.time));
+  sorted.forEach(alarm => {
+    const li = document.createElement('li');
+    li.className = 'alarm-item';
+    li.innerHTML = `
+      <div class="alarm-item-time">${formatAlarmTime(alarm.time)}</div>
+      <div class="alarm-item-label">${escapeHtml(alarm.label || '')}</div>
+      <div class="alarm-item-toggle ${alarm.enabled ? 'active' : ''}" data-id="${alarm.id}"></div>
+      <button class="alarm-item-delete" data-id="${alarm.id}">&times;</button>
+    `;
+    alarmListEl.appendChild(li);
+  });
+}
+
+function addAlarm() {
+  const time = alarmTimeInput.value;
+  if (!time) return;
+  const label = alarmLabelInput.value.trim();
+  alarms.push({
+    id: Date.now(),
+    time,
+    label,
+    enabled: true,
+    snoozedUntil: null
+  });
+  alarmTimeInput.value = '';
+  alarmLabelInput.value = '';
+  saveAlarms();
+  renderAlarms();
+}
+
+alarmAddBtn.addEventListener('click', addAlarm);
+alarmLabelInput.addEventListener('keydown', e => { if (e.key === 'Enter') addAlarm(); });
+
+alarmListEl.addEventListener('click', e => {
+  const toggle = e.target.closest('.alarm-item-toggle');
+  const del = e.target.closest('.alarm-item-delete');
+
+  if (toggle) {
+    const id = Number(toggle.dataset.id);
+    const alarm = alarms.find(a => a.id === id);
+    if (alarm) {
+      alarm.enabled = !alarm.enabled;
+      alarm.snoozedUntil = null;
+      saveAlarms();
+      renderAlarms();
+    }
+  } else if (del) {
+    const id = Number(del.dataset.id);
+    alarms = alarms.filter(a => a.id !== id);
+    saveAlarms();
+    renderAlarms();
+  }
+});
+
+// Alarm sounds library — each returns its repeat interval in ms
+const ALARM_SOUNDS = {
+  'gentle-chime'(ctx, oscs) {
+    const t = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((freq, i) => {
+      const startTime = t + i * 0.4;
+      // Main tone
+      const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = freq;
+      g1.gain.setValueAtTime(0, startTime);
+      g1.gain.linearRampToValueAtTime(0.15, startTime + 0.05);
+      g1.gain.exponentialRampToValueAtTime(0.001, startTime + 1.5);
+      o1.connect(g1); g1.connect(ctx.destination);
+      o1.start(startTime); o1.stop(startTime + 1.5); oscs.push(o1);
+      // Octave shimmer
+      const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = freq * 2;
+      g2.gain.setValueAtTime(0, startTime);
+      g2.gain.linearRampToValueAtTime(0.04, startTime + 0.05);
+      g2.gain.exponentialRampToValueAtTime(0.001, startTime + 1.0);
+      o2.connect(g2); g2.connect(ctx.destination);
+      o2.start(startTime); o2.stop(startTime + 1.0); oscs.push(o2);
+      // Fifth warmth
+      const o3 = ctx.createOscillator(); const g3 = ctx.createGain();
+      o3.type = 'sine'; o3.frequency.value = freq * 1.5;
+      g3.gain.setValueAtTime(0, startTime);
+      g3.gain.linearRampToValueAtTime(0.03, startTime + 0.05);
+      g3.gain.exponentialRampToValueAtTime(0.001, startTime + 1.2);
+      o3.connect(g3); g3.connect(ctx.destination);
+      o3.start(startTime); o3.stop(startTime + 1.2); oscs.push(o3);
+    });
+    return 3000;
+  },
+
+  'soft-bells'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Two-note doorbell: ding-dong
+    function bell(freq, start, dur) {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.2, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(start); o.stop(start + dur); oscs.push(o);
+      // Harmonic
+      const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = freq * 2.5;
+      g2.gain.setValueAtTime(0.05, start);
+      g2.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.6);
+      o2.connect(g2); g2.connect(ctx.destination);
+      o2.start(start); o2.stop(start + dur * 0.6); oscs.push(o2);
+    }
+    bell(659.25, t, 1.8);       // E5 — ding
+    bell(523.25, t + 0.8, 2.0); // C5 — dong
+    return 3500;
+  },
+
+  'morning-bird'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Chirpy ascending tweets
+    const tweets = [
+      { f1: 1800, f2: 2400, start: 0 },
+      { f1: 2000, f2: 2600, start: 0.25 },
+      { f1: 1600, f2: 2200, start: 0.55 },
+      { f1: 2200, f2: 2800, start: 0.8 },
+      { f1: 1900, f2: 2500, start: 1.1 },
+    ];
+    tweets.forEach(tw => {
+      const s = t + tw.start;
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(tw.f1, s);
+      o.frequency.exponentialRampToValueAtTime(tw.f2, s + 0.08);
+      o.frequency.exponentialRampToValueAtTime(tw.f1 * 1.1, s + 0.15);
+      g.gain.setValueAtTime(0, s);
+      g.gain.linearRampToValueAtTime(0.12, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, s + 0.2);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(s); o.stop(s + 0.2); oscs.push(o);
+    });
+    return 2500;
+  },
+
+  'ocean-wave'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Layered low tones that swell and fade like a wave
+    const dur = 3.0;
+    [220, 330, 440].forEach((freq, i) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      const offset = i * 0.3;
+      g.gain.setValueAtTime(0, t + offset);
+      g.gain.linearRampToValueAtTime(0.1 - i * 0.02, t + offset + dur * 0.4);
+      g.gain.linearRampToValueAtTime(0, t + offset + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t + offset); o.stop(t + offset + dur); oscs.push(o);
+    });
+    // Gentle noise wash
+    const bufSize = ctx.sampleRate * dur;
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const noise = ctx.createBufferSource(); noise.buffer = buf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 400; bp.Q.value = 0.5;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0, t);
+    ng.gain.linearRampToValueAtTime(0.04, t + dur * 0.4);
+    ng.gain.linearRampToValueAtTime(0, t + dur);
+    noise.connect(bp); bp.connect(ng); ng.connect(ctx.destination);
+    noise.start(t); noise.stop(t + dur);
+    return 4000;
+  },
+
+  'classic-ring'(ctx, oscs) {
+    const t = ctx.currentTime;
+    // Traditional telephone-style ring
+    function ring(startTime) {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(880, startTime);
+      o.frequency.setValueAtTime(700, startTime + 0.05);
+      o.frequency.setValueAtTime(880, startTime + 0.1);
+      o.frequency.setValueAtTime(700, startTime + 0.15);
+      g.gain.setValueAtTime(0.2, startTime);
+      g.gain.setValueAtTime(0.2, startTime + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(startTime); o.stop(startTime + 0.4); oscs.push(o);
+    }
+    ring(t); ring(t + 0.5);
+    return 2000;
+  }
+};
+
+function startAlarmSound() {
+  stopAlarmSound();
+  try {
+    alarmAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    playAlarmLoop();
+  } catch (_) {}
+}
+
+function playAlarmLoop() {
+  if (!alarmAudioCtx || alarmAudioCtx.state === 'closed') return;
+  const soundKey = settings.alarmSound || 'gentle-chime';
+  const player = ALARM_SOUNDS[soundKey] || ALARM_SOUNDS['gentle-chime'];
+  const repeatMs = player(alarmAudioCtx, alarmOscillators);
+  alarmLoopTimer = setTimeout(playAlarmLoop, repeatMs);
+}
+
+let alarmLoopTimer = null;
+
+function stopAlarmSound() {
+  if (alarmLoopTimer) {
+    clearTimeout(alarmLoopTimer);
+    alarmLoopTimer = null;
+  }
+  alarmOscillators.forEach(osc => {
+    try { osc.stop(); } catch (_) {}
+  });
+  alarmOscillators = [];
+  if (alarmAudioCtx) {
+    try { alarmAudioCtx.close(); } catch (_) {}
+    alarmAudioCtx = null;
+  }
+}
+
+function triggerAlarm(alarm) {
+  alarmRingingId = alarm.id;
+  alarmModalTime.textContent = formatAlarmTime(alarm.time);
+  alarmModalLabel.textContent = alarm.label || 'Alarm';
+  alarmModal.style.display = 'flex';
+  startAlarmSound();
+}
+
+// Mute — dismiss the alarm
+alarmMuteBtn.addEventListener('click', () => {
+  stopAlarmSound();
+  alarmModal.style.display = 'none';
+  // Disable the alarm so it doesn't re-trigger today
+  const alarm = alarms.find(a => a.id === alarmRingingId);
+  if (alarm) {
+    alarm.enabled = false;
+    alarm.snoozedUntil = null;
+    saveAlarms();
+    renderAlarms();
+  }
+  alarmRingingId = null;
+});
+
+// Snooze — re-trigger in 5 minutes
+alarmSnoozeBtn.addEventListener('click', () => {
+  stopAlarmSound();
+  alarmModal.style.display = 'none';
+  const alarm = alarms.find(a => a.id === alarmRingingId);
+  if (alarm) {
+    alarm.snoozedUntil = Date.now() + 5 * 60 * 1000;
+    saveAlarms();
+  }
+  alarmRingingId = null;
+});
+
+// Check alarms every second
+function checkAlarms() {
+  if (alarmRingingId !== null) return; // already ringing
+
+  const now = new Date();
+  const currentTime = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+
+  for (const alarm of alarms) {
+    if (!alarm.enabled) continue;
+
+    // Handle snoozed alarms
+    if (alarm.snoozedUntil) {
+      if (Date.now() >= alarm.snoozedUntil) {
+        alarm.snoozedUntil = null;
+        saveAlarms();
+        triggerAlarm(alarm);
+        return;
+      }
+      continue;
+    }
+
+    // Match HH:MM and only trigger once per minute (at second 0)
+    if (alarm.time === currentTime && now.getSeconds() === 0) {
+      triggerAlarm(alarm);
+      return;
+    }
+  }
+}
+
+alarmCheckInterval = setInterval(checkAlarms, 1000);
+renderAlarms();
